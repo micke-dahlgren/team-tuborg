@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/medaljong.webp">
+<title>Team Tuborg – Bedömningssport</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amarante&family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<div class="sida">
+  <header class="vagg">
+    <div class="affisch" id="affisch">
+      <img class="bg" src="img/bg.webp" alt="">
+      <h1>Team <span>Tuborg</span></h1>
+      <div class="glas" id="glas">
+        <div class="ol"><img src="img/beer.webp" alt=""></div>
+        <img class="kant" src="img/glass.webp" alt="">
+        <img class="skum" src="img/foam.webp" alt="">
+        <ul id="glasnamn" aria-label="Vem har planerat?"></ul>
+      </div>
+      <ol class="led" id="led" aria-label="Ställningen, sist till först"></ol>
+      <div class="fot">
+        <p class="sasong" id="affSasong"></p>
+        <p class="slogan">Bedömningssport – en <em>riktig</em> sport</p>
+      </div>
+      <div class="medaljong">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <defs><path id="ring" d="M100 100m-79 0a79 79 0 1 1 158 0a79 79 0 1 1-158 0"/></defs>
+          <text id="ringTxt" textLength="488" lengthAdjust="spacing"><textPath href="#ring" id="phr"></textPath></text>
+        </svg>
+        <!-- Byt mittbilden genom att byta den här filen -->
+        <img src="img/medaljong.webp" alt="Team Tuborgs märke">
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="topp" id="topp" hidden>
+      <nav class="flikar" id="flikar" aria-label="Säsonger"></nav>
+      <button class="knapp fylld" id="nytt">Nytt tillfälle</button>
+    </div>
+    <p class="besked" id="besked" role="status"></p>
+    <div id="innehall"></div>
+    <section class="alltid" id="alltid"></section>
+    <footer><p>Skål, grabbar!</p><button class="lank" id="loggaUt" hidden>Logga ut</button></footer>
+  </main>
+</div>
+
+<dialog id="dlgEv" aria-labelledby="evRub">
+  <form id="form" novalidate>
+    <h2 id="evRub"></h2>
+    <label class="f">Aktivitet<input id="fTitle" maxlength="80" placeholder="t.ex. Bowling"></label>
+    <label class="f">Datum<input id="fDate" type="date"></label>
+    <fieldset>
+      <legend>Planerat av</legend>
+      <div class="chips" id="fPlan"></div>
+    </fieldset>
+    <label class="f">Beskrivning<textarea id="fDesc" maxlength="1000" rows="3"></textarea></label>
+    <fieldset>
+      <legend>Poäng <span>Tomt betyder ej med</span></legend>
+      <div class="poang" id="fScores"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Bilder</legend>
+      <div class="bilder" id="fPhotos"></div>
+    </fieldset>
+    <p class="fel" id="fErr" role="alert"></p>
+    <div class="rad">
+      <button type="button" class="lank fara" id="fDel">Ta bort</button>
+      <button type="button" class="knapp" data-stang>Avbryt</button>
+      <button type="submit" class="knapp fylld" id="fSave">Spara</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgSas" aria-labelledby="sasRub">
+  <form method="dialog" id="sasForm">
+    <h2 id="sasRub">Säsongsinställningar</h2>
+    <label class="f">Namn<input id="sName" maxlength="40"></label>
+    <fieldset>
+      <legend>Så räknas säsongsvinnaren</legend>
+      <div id="sRules"></div>
+    </fieldset>
+    <div class="rad">
+      <button type="button" class="lank fara" id="sDel">Ta bort tom säsong</button>
+      <button type="submit" class="knapp fylld">Klar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="visning" aria-label="Bildvisning">
+  <img id="vImg" alt="">
+  <button type="button" data-stang aria-label="Stäng">✕</button>
+  <button type="button" id="vP" aria-label="Föregående">‹</button>
+  <button type="button" id="vN" aria-label="Nästa">›</button>
+</dialog>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
