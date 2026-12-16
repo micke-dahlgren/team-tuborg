@@ -235,7 +235,7 @@ setInterval(() => { pi = (pi + 1 + Math.floor(Math.random() * (PH.length - 1))) 
 
 /* ---- inloggning och start ---- */
 const TAPPAD = "Får ingen kontakt med resultaten just nu.";
-const inne = ja => { $("#topp").hidden = $("#loggaUt").hidden = !ja; };
+const inne = ja => { $("#topp").hidden = $("#loggaUt").hidden = !ja; $("footer p").hidden = ja; };
 function visaLogin() {
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   seasons = []; events = []; cur = null; inne(false); besked(""); $("#alltid").innerHTML = ""; renderAffisch();
