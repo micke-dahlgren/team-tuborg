@@ -1,7 +1,7 @@
 (() => {
 const P = ["Micke", "Petter", "Arvid", "David", "Nils", "Johannes"];
 const REQ = P.slice(0, 5);
-let seasons = [], events = [], cur = null, editing = null, fPhotos = [], busy = 0;
+let seasons = [], events = [], kommentarer = [], cur = null, editing = null, fPhotos = [], busy = 0;
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -85,8 +85,33 @@ function tillfalle(ev) {
       <button class="lank" data-act="edit" data-e="${esc(ev.id)}" aria-label="Redigera ${esc(ev.title)}">Redigera</button></div>
     <ol class="res" aria-label="Placering">${ev.order.map((n, i) => `<li class="${i ? "" : "vann"}"><span>${i + 1}</span><span>${n}</span><span>${poang(i)} p</span></li>`).join("")}${out.length ? `<li class="ej">Ej med: ${out.join(", ")}</li>` : ""}</ol>
     ${ph.length ? `<div class="remsa" tabindex="0" role="group" aria-label="Bilder från ${esc(ev.title)}">${ph.map((p, i) => `<button data-act="bild" data-e="${esc(ev.id)}" data-i="${i}" aria-label="Visa bild ${i + 1} av ${ph.length}"><img loading="lazy" src="${esc(LAGER.bild(p.id))}" alt=""></button>`).join("")}</div>` : ""}
+    ${trad(ev)}
   </article>`;
 }
+/* ---- kommentarer ---- */
+const KORT = 3, helTrad = new Set();
+let svarar = null, utkast = "";      // ett utkast i taget, överlever att sidan ritas om
+const nar = t => { const d = new Date(t), o = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }; if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric"; return d.toLocaleString("sv-SE", o); };
+function trad(ev) {
+  const alla = kommentarer.filter(k => k.eventId === ev.id), visade = helTrad.has(ev.id) ? alla : alla.slice(-KORT), t = esc(ev.title), e = esc(ev.id);
+  return `<section class="trad" aria-label="Kommentarer till ${t}">
+    ${alla.length > visade.length ? `<button class="lank" data-act="helTrad" data-e="${e}">Visa alla ${alla.length} kommentarer</button>` : ""}
+    ${visade.length ? `<ol>${visade.map(k => `<li>${gubbe(k.av)}<div><p class="vem"><b>${esc(k.av)}</b> <time datetime="${esc(k.tid)}">${nar(k.tid)}</time>${k.av === LAGER.jag() ? `<button class="lank" data-act="raderaK" data-k="${esc(k.id)}" aria-label="Ta bort din kommentar">Ta bort</button>` : ""}</p><p class="ord">${esc(k.text)}</p></div></li>`).join("")}</ol>` : ""}
+    ${svarar === ev.id ? `<form class="svar" data-e="${e}"><textarea id="svarText" rows="3" maxlength="1000" aria-label="Kommentar till ${t}">${esc(utkast)}</textarea><p class="fel" id="svarFel" role="alert"></p><div class="rad"><button type="button" class="knapp" data-act="avbrytK">Avbryt</button><button class="knapp fylld">Skicka</button></div></form>` : `<button class="lank" data-act="svara" data-e="${e}" aria-label="Kommentera ${t}">Kommentera</button>`}
+  </section>`;
+}
+document.addEventListener("input", e => { if (e.target.id === "svarText") utkast = e.target.value; });
+document.addEventListener("submit", async e => {
+  if (!e.target.matches(".svar")) return;
+  e.preventDefault();
+  const text = utkast.trim(), id = e.target.dataset.e, b = e.target.querySelector(".fylld");
+  if (!text) { $("#svarFel").textContent = "Skriv något först."; $("#svarText").focus(); return; }
+  b.disabled = true; $("#svarFel").textContent = "";
+  const fore = utkast; svarar = null; utkast = "";
+  try { await LAGER.addComment(id, text); const n = document.querySelector(`[data-act=svara][data-e="${CSS.escape(id)}"]`); if (n) n.focus({ preventScroll: true }); }
+  catch (err) { svarar = id; utkast = fore; if ($("#svarFel")) $("#svarFel").textContent = "Kunde inte skicka. Försök igen."; b.disabled = false; }
+});
+
 function renderInnehall() {
   const s = season(cur), el = $("#innehall");
   if (!s) { el.innerHTML = `<section class="laget"><h2>Första ölen väntar</h2><p>Starta en säsong och lägg in det första tillfället.</p><p><button class="knapp fylld" data-act="newSeason">Starta säsong 1</button></p></section>`; return; }
@@ -233,6 +258,13 @@ document.addEventListener("click", async e => {
   if (a === "add") openForm();
   if (a === "edit") openForm(ev);
   if (a === "newSeason") newSeason();
+  if (a === "svara") { svarar = ev.id; utkast = ""; renderInnehall(); $("#svarText").focus(); }
+  if (a === "avbrytK") { const id = svarar; svarar = null; utkast = ""; renderInnehall(); $(`[data-act=svara][data-e="${CSS.escape(id)}"]`).focus(); }
+  if (a === "helTrad") { helTrad.add(ev.id); renderInnehall(); }
+  if (a === "raderaK") {
+    if (!t.dataset.armed) { t.dataset.armed = "1"; t.textContent = "Säker? Klicka igen"; return; }
+    try { await LAGER.deleteComment(t.dataset.k); } catch (err) { besked("Kunde inte ta bort kommentaren. Försök igen."); }
+  }
   if (a === "installningar") openSeason();
   if (a === "bild") { vL = ev.photos.map(p => p.id); vI = +t.dataset.i; visa(); $("#visning").showModal(); }
 });
@@ -260,25 +292,48 @@ setInterval(() => { pi = (pi + 1 + Math.floor(Math.random() * (PH.length - 1))) 
 
 /* ---- inloggning och start ---- */
 const TAPPAD = "Får ingen kontakt med resultaten just nu.";
-const inne = ja => { $("#topp").hidden = $("#loggaUt").hidden = !ja; $("footer p").hidden = ja; };
+const inne = ja => { $("#topp").hidden = $("#loggaUt").hidden = $("#vem").hidden = !ja; $("#vem").textContent = ja ? "Inloggad som " + LAGER.jag() : ""; $("footer p").hidden = ja; };
 function visaLogin() {
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
-  seasons = []; events = []; cur = null; inne(false); besked(""); $("#alltid").innerHTML = ""; renderAffisch();
-  $("#innehall").innerHTML = `<form class="laget login" id="login"><h2>Tu-borg! Tu-borg! Tu-borg!</h2><label class="f">Kod<input id="kod" type="password" autocomplete="current-password" required></label><p class="fel" id="lErr" role="alert"></p><button class="knapp fylld">Logga in</button></form>`;
+  seasons = []; events = []; kommentarer = []; svarar = null; utkast = ""; cur = null; inne(false); besked(""); $("#alltid").innerHTML = ""; renderAffisch();
+  loginForm(false);
 }
+const epost = v => `<label class="f">E-post<input id="epost" type="email" autocomplete="username" value="${esc(v)}"></label>`;
+function loginForm(ny) {
+  const v = $("#epost") ? $("#epost").value : "";
+  $("#innehall").innerHTML = `<form class="laget login" id="login" novalidate data-ny="${ny ? 1 : ""}"><h2>Tu-borg! Tu-borg! Tu-borg!</h2>` + (ny ?
+    `<fieldset><legend>Vem är du?</legend><div class="chips">${P.map(n => `<label><input type="radio" name="vem" value="${n}">${n}</label>`).join("")}</div></fieldset>${epost(v)}
+     <label class="f">Välj ett lösenord<input id="losen" type="password" autocomplete="new-password" aria-describedby="losenKrav"><small id="losenKrav">Minst 8 tecken</small></label>
+     <label class="f">Gängets kod<input id="kod" type="password" autocomplete="off"></label>` :
+    `${epost(v)}<label class="f">Lösenord<input id="losen" type="password" autocomplete="current-password"></label>`) +
+    `<p class="fel" id="lErr" role="alert"></p><button class="knapp fylld">${ny ? "Skapa konto" : "Logga in"}</button><button type="button" class="lank" id="byt">${ny ? "Jag har redan ett konto" : "Första gången? Skapa konto"}</button></form>`;
+  $("#byt").onclick = () => { loginForm(!ny); $(ny ? "#epost" : "#login [name=vem]").focus(); };
+}
+const ORSAK = { namn: "Välj vem du är.", epost: "Skriv en giltig mejladress.", losen: "Lösenordet behöver minst 8 tecken. Välj ett som är svårt att gissa.", kod: "Fel kod. Fråga någon i gänget.", mejlfinns: "Mejladressen har redan ett konto. Logga in i stället.", vanta: "För många försök. Vänta en stund." };
 document.addEventListener("submit", async e => {
   if (e.target.id !== "login") return;
   e.preventDefault();
-  const b = e.target.querySelector("button"); b.disabled = true; $("#lErr").textContent = "";
-  try { await LAGER.loggaIn($("#kod").value); }
-  catch (err) { if ($("#lErr")) $("#lErr").textContent = err.status === 400 ? "Fel kod." : err.status === 429 ? "För många försök. Vänta en stund." : "Kunde inte logga in. Försök igen."; }
+  const ny = !!e.target.dataset.ny, b = e.target.querySelector(".fylld"), fel = (t, el) => { if (!$("#lErr")) return; $("#lErr").textContent = t; if (el) { el.setAttribute("aria-invalid", "true"); el.focus(); } };
+  e.target.querySelectorAll("[aria-invalid]").forEach(i => i.removeAttribute("aria-invalid")); fel("");
+  const vem = ny && $("#login [name=vem]:checked"), mejl = $("#epost").value.trim(), losen = $("#losen").value;
+  if (ny && !vem) { $("#login [name=vem]").focus(); return fel(ORSAK.namn); }
+  if (!mejl.includes("@")) return fel(ORSAK.epost, $("#epost"));
+  if (ny ? losen.length < 8 : !losen) return fel(ny ? ORSAK.losen : "Skriv ditt lösenord.", $("#losen"));
+  if (ny && !$("#kod").value) return fel("Skriv gängets kod.", $("#kod"));
+  b.disabled = true;
+  try {
+    if (ny) await LAGER.skapaKonto({ namn: vem.value, epost: mejl, losen, kod: $("#kod").value });
+    await LAGER.loggaIn(mejl, losen);
+  } catch (err) {
+    fel(err.orsak === "upptaget" ? `${vem.value} har redan ett konto.` : ORSAK[err.orsak] || (err.status === 400 && !err.orsak ? "Fel mejl eller lösenord." : err.status === 403 ? "Kontot hör inte till gänget. Skapa konto först." : err.status === 429 ? ORSAK.vanta : ny ? "Kunde inte skapa kontot. Försök igen." : "Kunde inte logga in. Försök igen."));
+  }
   b.disabled = false;
 });
 $("#loggaUt").onclick = () => LAGER.loggaUt();
 renderAffisch();
 LAGER.start({
-  lyssna: (s, e) => { seasons = s; events = e; inne(true); besked(""); render(); },
+  lyssna: (s, e, k) => { seasons = s; events = e; kommentarer = k; inne(true); besked(""); render(); },
   utloggad: visaLogin,
   tappad: ja => { if (ja !== false) besked(TAPPAD); else if ($("#besked").textContent === TAPPAD) besked(""); }
-}).catch(e => { if (e.status !== 401) $("#innehall").innerHTML = `<section class="laget"><h2>Ingen kontakt</h2><p>Det gick inte att hämta resultaten.</p><p><button class="knapp fylld" onclick="location.reload()">Försök igen</button></p></section>`; });
+}).catch(e => { if (e.status !== 401 && e.status !== 403) $("#innehall").innerHTML = `<section class="laget"><h2>Ingen kontakt</h2><p>Det gick inte att hämta resultaten.</p><p><button class="knapp fylld" onclick="location.reload()">Försök igen</button></p></section>`; });
 })();

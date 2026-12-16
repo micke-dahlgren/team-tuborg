@@ -1,21 +1,22 @@
 /* Datalagret: inloggning, resultat och bilder i Supabase.
-   Nyckeln nedan är publik och ska ligga här. Databasens regler släpper bara in gängets konto. */
+   Nyckeln nedan är publik och ska ligga här. Databasens regler släpper bara in gängets sex konton. */
 const LAGER = (() => {
   const URL_ = window.TT_URL || "https://hwgsdnhdmytpghuboxol.supabase.co";
   const NYCKEL = "sb_publishable_ZMUUqSF4_-74fVbKXJapyA_rGcMk-sN";
-  const KONTO = "ganget@example.com";
-  const SPAR = "team-tuborg-inloggning";
+  const SPAR = "team-tuborg-konto";
   const DYGN = 86400;
 
+  localStorage.removeItem("team-tuborg-inloggning");  // från tiden med gemensam inloggning
+
   let lyssna = () => {}, utloggad = () => {}, tappad = () => {};
-  let senast = "", nr = 0;
+  let senast = "", nr = 0, jag = "";
   const adresser = {};            // bild-id -> { url, till }
   const lokala = {};              // bilder som valts men inte sparats än
 
   /* ---- inloggning ---- */
   const las = () => { try { return JSON.parse(localStorage.getItem(SPAR)); } catch (e) { return null; } };
   const spara = s => localStorage.setItem(SPAR, JSON.stringify({ access_token: s.access_token, refresh_token: s.refresh_token, till: Date.now() + s.expires_in * 1000 }));
-  const glom = () => { localStorage.removeItem(SPAR); senast = ""; utloggad(); };
+  const glom = () => { localStorage.removeItem(SPAR); senast = ""; jag = ""; utloggad(); };
   const fel = (status, text) => Object.assign(new Error(text || "Fel " + status), { status });
   async function token(typ, data) {
     const r = await fetch(`${URL_}/auth/v1/token?grant_type=${typ}`, { method: "POST", headers: { apikey: NYCKEL, "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -47,6 +48,7 @@ const LAGER = (() => {
   const ordning = r => Object.entries(r.scores).sort((a, b) => r.lagst_vinner ? a[1] - b[1] : b[1] - a[1]).map(x => x[0]);
   const avTillfalle = r => ({ id: r.id, seasonId: r.season_id, title: r.title, date: r.date, planner: r.planner, desc: r.descr, order: ordning(r), photos: r.photos, createdAt: Date.parse(r.created_at) });
   const tillRad = (d, photos) => ({ season_id: d.seasonId, title: d.title, date: d.date, planner: d.planner, descr: d.desc, scores: Object.fromEntries(d.order.map((n, i) => [n, 6 - i])), lagst_vinner: false, photos, updated_at: new Date().toISOString() });
+  const avKommentar = r => ({ id: r.id, eventId: r.event_id, av: r.author, text: r.body, tid: r.created_at });
   const ett = async (vag, o) => {  // skrivningar måste träffa exakt en rad
     const rader = await anrop(vag, { ...o, headers: { Prefer: "return=representation" } });
     if (!rader || rader.length !== 1) throw fel(404, "Raden finns inte längre");
@@ -61,13 +63,18 @@ const LAGER = (() => {
   }
   async function hamta(tyst) {
     const min = ++nr;
-    const [s, e] = await Promise.all([anrop("/rest/v1/seasons?select=*&order=num"), anrop("/rest/v1/events?select=*")]);
-    const seasons = s.map(avSasong), events = e.map(avTillfalle);
+    if (!jag) {
+      const [m] = await anrop("/rest/v1/medlemmar?select=namn");
+      if (!m) { glom(); throw fel(403, "Inte med i gänget"); }
+      jag = m.namn;
+    }
+    const [s, e, k] = await Promise.all([anrop("/rest/v1/seasons?select=*&order=num"), anrop("/rest/v1/events?select=*"), anrop("/rest/v1/comments?select=*&order=created_at.desc")]);
+    const seasons = s.map(avSasong), events = e.map(avTillfalle), kommentarer = k.map(avKommentar).reverse();
     try { await signera(events.flatMap(x => x.photos.map(p => p.id))); } catch (err) { if (err.status === 401) throw err; }
     if (min !== nr || !las()) return;
-    const nyckelrad = JSON.stringify([seasons, events]);
+    const nyckelrad = JSON.stringify([seasons, events, kommentarer]);
     if (tyst && nyckelrad === senast) return;
-    senast = nyckelrad; lyssna(seasons, events);
+    senast = nyckelrad; lyssna(seasons, events, kommentarer);
   }
   const efter = async () => { try { await hamta(); } catch (e) { tappad(); } };  // sparat, men kunde inte läsa om
 
@@ -88,14 +95,21 @@ const LAGER = (() => {
   const slang = async ids => { if (ids.length) try { await anrop("/storage/v1/object/bilder", { method: "DELETE", body: { prefixes: ids } }); } catch (e) { /* bilden blir liggande, syns ingenstans */ } };
 
   /* ---- håll sidan färsk: när man kommer tillbaka och varje halvminut ---- */
-  const farsk = () => { if (las() && senast && document.visibilityState === "visible" && !document.querySelector("dialog[open]")) hamta(true).then(() => tappad(false), e => { if (e.status !== 401) tappad(); }); };
+  const farsk = () => { if (las() && senast && document.visibilityState === "visible" && !document.querySelector("dialog[open], textarea:focus")) hamta(true).then(() => tappad(false), e => { if (e.status !== 401) tappad(); }); };
   document.addEventListener("visibilitychange", farsk);
   setInterval(farsk, 30000);
 
   return {
     start(o) { ({ lyssna, utloggad, tappad } = o); if (las()) return hamta(); utloggad(); return Promise.resolve(); },
     hamta: () => hamta(),
-    async loggaIn(kod) { await token("password", { email: KONTO, password: kod }); await hamta(); },
+    jag: () => jag,
+    async loggaIn(epost, losen) { jag = ""; await token("password", { email: epost, password: losen }); await hamta(); },
+    async skapaKonto(d) {        // d: namn, epost, losen, kod
+      const r = await fetch(URL_ + "/functions/v1/ga-med", { method: "POST", headers: { apikey: NYCKEL, "Content-Type": "application/json" }, body: JSON.stringify(d) });
+      if (!r.ok) throw Object.assign(fel(r.status), { orsak: (await r.json().catch(() => ({}))).fel });
+    },
+    async addComment(eventId, text) { await ett("/rest/v1/comments", { method: "POST", body: { event_id: eventId, body: text } }); await efter(); },
+    async deleteComment(id) { await ett("/rest/v1/comments?id=eq." + id, { method: "DELETE" }); await efter(); },
     async loggaUt() { try { await anrop("/auth/v1/logout?scope=local", { method: "POST" }); } catch (e) { /* glöm ändå */ } glom(); },
     async addSeason(d) { const r = await ett("/rest/v1/seasons", { method: "POST", body: { name: d.name, num: d.num, rule: d.rule } }); await efter(); return r.id; },
     async updateSeason(id, d) { await ett("/rest/v1/seasons?id=eq." + id, { method: "PATCH", body: d }); await efter(); },

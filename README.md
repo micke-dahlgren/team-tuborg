@@ -10,12 +10,15 @@ Resultattavla för sex kompisar. Vanlig HTML, CSS och JavaScript utan byggsteg.
 
 ## Inloggning
 
-Alla delar kontot `ganget@example.com`. Lösenordet är den gemensamma koden och ligger bara i Supabase.
-Lägg till eller byt den under Authentication → Users.
+Var och en skapar sitt konto på sidan med namn, mejl, eget lösenord och gängets kod. Varje namn kan bara ha ett konto.
+
+- Gängets kod är lösenordet på kontot `ganget@example.com` i Supabase. Det kontot används bara för koden.
+- Har någon glömt sitt lösenord: ta bort personens konto under Authentication → Users, så kan hen skapa ett nytt. Kommentarerna blir kvar.
+- `databas/ga-med/` är Edge Function-en som skapar kontona.
 
 ## Prova lokalt
 
-`node test/server.js` startar sidan på http://localhost:4818 med exempeldata i minnet. Koden är `prova-lokalt`.
+`node test/server.js` startar sidan på http://localhost:4818 med exempeldata i minnet. Skapa ett konto med koden `prova-lokalt`.
 
 ## Byta medaljongens mittbild
 

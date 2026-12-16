@@ -89,6 +89,7 @@ main{padding:clamp(20px,2.6vw,40px) clamp(20px,4.5vw,72px) 0;max-width:980px;con
 
 .login{display:grid;gap:20px;justify-items:start}
 .login .f{width:100%;max-width:360px}
+.f small{font-weight:400;font-size:15px;color:var(--matt)}
 .login h2{font-size:min(8cqi,84px);white-space:nowrap}
 [hidden]{display:none!important}
 
@@ -135,6 +136,21 @@ tr.etta .plats,tr.etta td.avgor{font-size:clamp(34px,6.4cqi,48px);color:var(--ro
   .res{grid-column:2;margin-top:16px}
 }
 
+/* ---- kommentarer ---- */
+.trad{grid-column:2/-1;margin-top:18px}
+.trad li{display:flex;gap:12px;padding:10px 0}
+.trad li+li{border-top:1px solid var(--linje)}
+.trad li .gubbe{width:26px;align-self:flex-start;margin-top:2px}
+.trad li div{min-width:0;flex:1}
+.trad .vem{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.trad .vem time{color:var(--matt);font-size:15px}
+.trad .vem .lank{margin:0 0 0 auto;min-height:28px;font-size:15px;font-weight:400;color:var(--matt)}
+.trad .ord{white-space:pre-line;overflow-wrap:anywhere;max-width:60ch}
+.svar{display:grid;gap:10px;margin-top:10px}
+.svar textarea{resize:vertical}
+#vem{color:var(--matt);margin-right:16px}
+@container main (max-width:640px){.trad{grid-column:1/-1}}
+
 /* ---- genom tiderna ---- */
 .alltid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(32px,6cqi,64px)}
 @container main (max-width:640px){.alltid{grid-template-columns:minmax(0,1fr)}}
@@ -156,7 +172,7 @@ dialog::backdrop{background:rgba(6,12,9,.78)}
 dialog form{padding:clamp(20px,5vw,36px);display:grid;gap:20px}
 dialog h2{font-size:min(42px,8.6vw)}
 .f{display:grid;gap:6px;font-weight:600}
-.f input,.f select,.f textarea{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--matt);border-radius:2px;background:light-dark(#fbf5e2,#0a1410);font-weight:400;font-size:17px}
+.f input,.f textarea,.svar textarea{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--matt);border-radius:2px;background:light-dark(#fbf5e2,#0a1410);font-weight:400;font-size:17px}
 .f textarea{resize:vertical}
 [aria-invalid=true]{border-color:var(--rod)!important;border-width:2.5px!important}
 .f input[type=date]{max-width:220px}
