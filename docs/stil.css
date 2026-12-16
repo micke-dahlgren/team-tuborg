@@ -89,6 +89,7 @@ main{padding:clamp(20px,2.6vw,40px) clamp(20px,4.5vw,72px) 0;max-width:980px;con
 
 .login{display:grid;gap:20px;justify-items:start;max-width:360px}
 .login .f{width:100%}
+.login h2 span{white-space:nowrap}
 [hidden]{display:none!important}
 
 /* ---- tabellen ---- */

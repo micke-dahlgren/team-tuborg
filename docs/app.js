@@ -239,7 +239,7 @@ const inne = ja => { $("#topp").hidden = $("#loggaUt").hidden = !ja; };
 function visaLogin() {
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   seasons = []; events = []; cur = null; inne(false); besked(""); $("#alltid").innerHTML = ""; renderAffisch();
-  $("#innehall").innerHTML = `<form class="laget login" id="login"><h2>Bara för gänget</h2><label class="f">Kod<input id="kod" type="password" autocomplete="current-password" required></label><p class="fel" id="lErr" role="alert"></p><button class="knapp fylld">Logga in</button></form>`;
+  $("#innehall").innerHTML = `<form class="laget login" id="login"><h2><span>Tu-borg!</span> <span>Tu-borg!</span> <span>Tu-borg!</span></h2><label class="f">Kod<input id="kod" type="password" autocomplete="current-password" required></label><p class="fel" id="lErr" role="alert"></p><button class="knapp fylld">Logga in</button></form>`;
 }
 document.addEventListener("submit", async e => {
   if (e.target.id !== "login") return;
