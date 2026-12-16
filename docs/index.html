@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amarante&family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="stil.css?v=2">
+<link rel="stylesheet" href="stil.css?v=3">
 </head>
 <body>
 <div class="sida">
@@ -62,9 +62,9 @@
     </fieldset>
     <label class="f">Beskrivning<textarea id="fDesc" maxlength="1000" rows="3"></textarea></label>
     <fieldset>
-      <legend>Resultat <span>Tomt betyder ej med</span></legend>
-      <div class="chips" role="radiogroup" aria-label="Vad som vinner"><label><input type="radio" name="lagst" value="0" checked>Högst vinner</label><label><input type="radio" name="lagst" value="1">Lägst vinner</label></div>
-      <div class="poang" id="fScores"></div>
+      <legend>Placering</legend>
+      <ol class="plac" id="fPlac"></ol>
+      <p class="dold" id="fSag" role="status"></p>
     </fieldset>
     <fieldset>
       <legend>Bilder</legend>
@@ -83,10 +83,6 @@
   <form method="dialog" id="sasForm">
     <h2 id="sasRub">Säsongsinställningar</h2>
     <label class="f">Namn<input id="sName" maxlength="40"></label>
-    <fieldset>
-      <legend>Så räknas säsongsvinnaren</legend>
-      <div id="sRules"></div>
-    </fieldset>
     <div class="rad">
       <button type="button" class="lank fara" id="sDel">Ta bort tom säsong</button>
       <button type="submit" class="knapp fylld">Klar</button>
@@ -101,7 +97,7 @@
   <button type="button" id="vN" aria-label="Nästa">›</button>
 </dialog>
 
-<script src="data.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="data.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

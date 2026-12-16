@@ -1,18 +1,10 @@
 (() => {
 const P = ["Micke", "Petter", "Arvid", "David", "Nils", "Johannes"];
 const REQ = P.slice(0, 5);
-const PTS = [10, 7, 5, 3, 2, 1];
-const RULES = {
-  placering: ["Placeringspoäng", "10, 7, 5, 3, 2 och 1 poäng efter placering i varje tillfälle. Delad placering delar på poängen."],
-  poang: ["Totalpoäng", "Bäst får 10 och sämst 1 i varje tillfälle, övriga däremellan efter resultat. Allt läggs ihop."],
-  vinster: ["Flest vinster", "Flest vunna tillfällen. Vid lika avgör placeringspoängen."]
-};
 let seasons = [], events = [], cur = null, editing = null, fPhotos = [], busy = 0;
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = v => (Math.round(v * 100) / 100).toLocaleString("sv-SE");
-const fmt1 = v => (Math.round(v * 10) / 10).toLocaleString("sv-SE");
 const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const dparts = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); if (!m) return null; const d = new Date(+m[1], m[2] - 1, +m[3]); return { day: d.getDate(), mon: d.toLocaleDateString("sv-SE", { month: "long" }), year: m[1] }; };
@@ -21,42 +13,27 @@ const fil = n => P.includes(n) ? n.toLowerCase() : "";
 const gubbe = n => fil(n) ? `<span class="gubbe" style="--g:url(img/${fil(n)}-mask.webp)" aria-hidden="true"></span>` : "";
 const besked = t => { $("#besked").textContent = t || ""; };
 
-/* ---- uträkningar ---- */
-/* norm: resultatet omräknat till 1–10 så att alla tillfällen väger lika, oavsett skala */
-function rank(ev) {
-  const e = Object.entries(ev.scores || {}).filter(([n, v]) => P.includes(n) && typeof v === "number" && isFinite(v)).sort((a, b) => ev.lagst ? a[1] - b[1] : b[1] - a[1]);
-  const bast = e.length && e[0][1], spann = e.length && e[e.length - 1][1] - bast;
-  const norm = v => spann ? Math.round(1000 - 900 * (v - bast) / spann) / 100 : 10;
-  const out = {}; let i = 0;
-  while (i < e.length) {
-    let j = i; while (j + 1 < e.length && e[j + 1][1] === e[i][1]) j++;
-    let s = 0; for (let k = i; k <= j; k++) s += PTS[k] || 0;
-    const pp = s / (j - i + 1);
-    for (let k = i; k <= j; k++) out[e[k][0]] = { score: e[k][1], norm: norm(e[k][1]), place: i + 1, pp };
-    i = j + 1;
-  }
-  return out;
-}
+/* ---- uträkningar: 6, 5, 4, 3, 2, 1 poäng efter placering, 0 för den som inte är med ---- */
+const poang = i => P.length - i;
 const season = id => seasons.find(s => s.id === id);
 const evsOf = id => events.filter(e => e.seasonId === id).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
 function standings(id) {
-  const rule = (season(id) || {}).rule || "placering";
-  const st = Object.fromEntries(P.map(n => [n, { n, w: 0, pts: 0, pp: 0, ev: 0 }]));
-  evsOf(id).forEach(ev => { const r = rank(ev); for (const n in r) { const x = st[n]; x.ev++; x.pts += r[n].norm; x.pp += r[n].pp; if (r[n].place === 1) x.w++; } });
-  for (const x of Object.values(st)) { x.pts = Math.round(x.pts * 100) / 100; x.pp = Math.round(x.pp * 1e6) / 1e6; }  // lika ska vara exakt lika
-  const key = { placering: "pp", poang: "pts", vinster: "w" }[rule] || "pp", sec = key === "w" ? "pp" : "w";
-  return { rule, key, list: Object.values(st).sort((a, b) => b[key] - a[key] || b[sec] - a[sec] || b.pts - a.pts) };
+  const st = Object.fromEntries(P.map(n => [n, { n, w: 0, pts: 0, ev: 0 }]));
+  evsOf(id).forEach(ev => ev.order.forEach((n, i) => { const x = st[n]; x.ev++; x.pts += poang(i); if (!i) x.w++; }));
+  const list = Object.values(st).sort((a, b) => b.pts - a.pts || b.w - a.w);
+  list.forEach((x, i) => { const f = list[i - 1]; x.plats = f && f.pts === x.pts && f.w === x.w ? f.plats : i + 1; });
+  return list;
 }
 const planned = id => new Set(evsOf(id).map(e => e.planner));
 const done = id => { const p = planned(id); return REQ.every(n => p.has(n)); };
-const leaders = id => { const { key, list } = standings(id); if (!list[0] || list[0].ev === 0) return []; return list.filter(x => x[key] === list[0][key] && x.w === list[0].w && x.pp === list[0].pp).map(x => x.n); };
+const leaders = id => standings(id).filter(x => x.ev && x.plats === 1).map(x => x.n);
 
 /* ---- affischen ---- */
 /* Fötternas plats på kullen, sist till först, i procent av affischen */
 const STIG = [[80, 1294], [203, 1254], [326, 1202], [449, 1145], [572, 1080], [695, 1015]].map(([x, y]) => [x / 12, y / 16.8]);
 $("#led").innerHTML = P.map(n => `<li data-n="${n}"><img src="img/${fil(n)}.webp" alt=""><span>${n}</span></li>`).join("");
 function renderAffisch() {
-  const s = season(cur), list = s ? standings(cur).list : P.map(n => ({ n, ev: 0 })), L = s ? leaders(cur) : [];
+  const s = season(cur), list = s ? standings(cur) : P.map(n => ({ n, ev: 0 })), L = s ? leaders(cur) : [];
   const led = $("#led");
   list.forEach((x, i) => {
     const li = led.querySelector(`[data-n="${x.n}"]`), [l, t] = STIG[5 - i];
@@ -94,19 +71,19 @@ function laget(s) {
   return `<section class="laget"><h2>${rub}</h2><p>${txt}</p>${L.length ? "" : `<p><button class="knapp fylld" data-act="add">Lägg in första tillfället</button></p>`}</section>`;
 }
 function tabell() {
-  const { rule, key, list } = standings(cur), k = c => c === key ? " avgor" : "";
-  const rader = list.map((x, i) => `<tr class="${i === 0 && x.ev ? "etta" : ""}"><td class="plats">${x.ev ? i + 1 : "–"}</td><td><span class="namn">${gubbe(x.n)}${x.n}</span></td><td class="n x">${x.ev}</td><td class="n${k("w")}">${x.w}</td><td class="n${k("pts")}">${fmt1(x.pts)}</td><td class="n${k("pp")}">${fmt1(x.pp)}</td></tr>`).join("");
-  return (!list[0].ev ? "" : `<table aria-label="Tabellen"><thead><tr><th><span aria-label="Plats">#</span></th><th>Namn</th><th class="n x">Deltog</th><th class="n${k("w")}">Vinster</th><th class="n${k("pts")}">Poäng</th><th class="n${k("pp")}">Plac.p</th></tr></thead><tbody>${rader}</tbody></table>`) +
-  `<div class="under"><span>${RULES[rule][0]} avgör säsongen</span><div><button class="lank" data-act="installningar">Säsongsinställningar</button><button class="lank" data-act="newSeason">Ny säsong</button></div></div>`;
+  const list = standings(cur);
+  const rader = list.map(x => `<tr class="${x.plats === 1 && x.ev ? "etta" : ""}"><td class="plats">${x.ev ? x.plats : "–"}</td><td><span class="namn">${gubbe(x.n)}${x.n}</span></td><td class="n x">${x.ev}</td><td class="n">${x.w}</td><td class="n avgor">${x.pts}</td></tr>`).join("");
+  return (!list[0].ev ? "" : `<table aria-label="Tabellen"><thead><tr><th><span aria-label="Plats">#</span></th><th>Namn</th><th class="n x">Deltog</th><th class="n">Vinster</th><th class="n avgor">Poäng</th></tr></thead><tbody>${rader}</tbody></table>`) +
+  `<div class="under"><span>Ettan får 6 poäng, tvåan 5 och så vidare. Vid lika avgör vinsterna.</span><div><button class="lank" data-act="installningar">Säsongsinställningar</button><button class="lank" data-act="newSeason">Ny säsong</button></div></div>`;
 }
 function tillfalle(ev) {
-  const r = rank(ev), ord = Object.keys(r).sort((a, b) => r[a].place - r[b].place || a.localeCompare(b, "sv")), out = P.filter(n => !r[n]);
+  const out = P.filter(n => !ev.order.includes(n));
   const ph = (ev.photos || []).filter(p => p && p.id), d = dparts(ev.date);
   return `<article class="ev">
     <div class="datum">${d ? `${d.day}<small>${esc(d.mon)}<br>${d.year}</small>` : ""}</div>
     <div><h3>${esc(ev.title || "Namnlöst tillfälle")}</h3>${ev.planner ? `<p class="av">Planerat av ${esc(ev.planner)}</p>` : ""}${ev.desc ? `<p class="txt">${esc(ev.desc)}</p>` : ""}
       <button class="lank" data-act="edit" data-e="${esc(ev.id)}" aria-label="Redigera ${esc(ev.title)}">Redigera</button></div>
-    <div class="res"><p class="huvud"><span>${ev.lagst ? "Lägst vinner" : ""}</span><span>Resultat</span><span>Poäng</span></p><ol aria-label="Placering, resultat och poäng">${ord.map(n => `<li class="${r[n].place === 1 ? "vann" : ""}"><span>${r[n].place}</span><span>${n}</span><span class="ra">${fmt(r[n].score)}</span><span>${fmt(r[n].norm)}</span></li>`).join("")}${out.length ? `<li class="ej">Ej med: ${out.join(", ")}</li>` : ""}</ol></div>
+    <ol class="res" aria-label="Placering">${ev.order.map((n, i) => `<li class="${i ? "" : "vann"}"><span>${i + 1}</span><span>${n}</span><span>${poang(i)} p</span></li>`).join("")}${out.length ? `<li class="ej">Ej med: ${out.join(", ")}</li>` : ""}</ol>
     ${ph.length ? `<div class="remsa" tabindex="0" role="group" aria-label="Bilder från ${esc(ev.title)}">${ph.map((p, i) => `<button data-act="bild" data-e="${esc(ev.id)}" data-i="${i}" aria-label="Visa bild ${i + 1} av ${ph.length}"><img loading="lazy" src="${esc(LAGER.bild(p.id))}" alt=""></button>`).join("")}</div>` : ""}
   </article>`;
 }
@@ -125,7 +102,7 @@ const streck = n => { /* som på krogen: fyra streck och ett tvärs över */
 function renderAlltid() {
   const act = seasons.filter(s => events.some(e => e.seasonId === s.id)).reverse();
   const w = Object.fromEntries(P.map(n => [n, 0]));
-  events.forEach(ev => { const r = rank(ev); for (const n in r) if (r[n].place === 1) w[n]++; });
+  events.forEach(ev => w[ev.order[0]]++);
   $("#alltid").innerHTML = !act.length ? "" :
     `<div><h2 class="rub">Hall of fame</h2><ol>${act.map(s => { const L = leaders(s.id); return `<li>${gubbe(L[0])}<div><b>${esc(L.join(" & ") || "–")}</b><span>${esc(s.name)}${done(s.id) ? "" : ", leder just nu"}</span></div></li>`; }).join("")}</ol></div>
      <div class="vinster"><h2 class="rub">Flest vinster</h2><ol>${P.slice().sort((a, b) => w[b] - w[a]).map(n => `<li>${gubbe(n)}<b>${n}</b>${streck(w[n])}<i>${w[n]}</i></li>`).join("")}</ol></div>`;
@@ -134,6 +111,55 @@ function render() {
   if (!season(cur)) cur = seasons.length ? seasons[seasons.length - 1].id : null;
   renderFlikar(); renderAffisch(); renderInnehall(); renderAlltid();
 }
+
+/* ---- placering: en lista med en gräns, under gränsen är man inte med ---- */
+const lista = $("#fPlac"), rader = () => [...lista.querySelectorAll("li[data-n]")];
+const placerade = () => { const g = $("#fGrans"); return rader().filter(r => r.compareDocumentPosition(g) & 4).map(r => r.dataset.n); };
+function placUI(order) {
+  const rad = n => `<li data-n="${n}"><svg class="grepp" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg><span class="nr"></span>${gubbe(n)}<b>${n}</b><button type="button" data-flytt="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13l6-6 6 6"/></svg></button><button type="button" data-flytt="1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6"/></svg></button></li>`;
+  lista.innerHTML = `<li id="fTom">Dra hit vinnaren</li>` + order.map(rad).join("") + `<li id="fGrans">Ej med, 0 poäng</li>` + P.filter(n => !order.includes(n)).map(rad).join("");
+  numrera();
+}
+function numrera() {
+  const o = placerade(); $("#fTom").hidden = o.length > 0;
+  rader().forEach(r => {
+    const n = r.dataset.n, i = o.indexOf(n), [upp, ner] = r.querySelectorAll("button");
+    r.querySelector(".nr").textContent = i < 0 ? "" : i + 1; r.classList.toggle("ute", i < 0);
+    upp.setAttribute("aria-label", i < 0 ? `Placera ${n} sist` : `Flytta upp ${n}`); upp.setAttribute("aria-disabled", i === 0);
+    ner.setAttribute("aria-label", i === o.length - 1 ? `${n} var inte med` : `Flytta ner ${n}`); ner.hidden = i < 0;
+  });
+}
+const sagPlats = n => { const i = placerade().indexOf(n); $("#fSag").textContent = i < 0 ? `${n} är inte med` : `${n} på plats ${i + 1}`; };
+/* ändra ordningen och låt de andra raderna glida på plats */
+function ordna(andra, utom) {
+  const fore = new Map(rader().concat($("#fGrans")).map(r => [r, r.offsetTop]));
+  andra(); numrera();
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  fore.forEach((y, r) => { if (r !== utom && y !== r.offsetTop) r.animate([{ transform: `translateY(${y - r.offsetTop}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" }); });
+}
+lista.addEventListener("click", e => {
+  const b = e.target.closest("[data-flytt]"); if (!b || b.getAttribute("aria-disabled") === "true") return;
+  const r = b.closest("li"), g = $("#fGrans");
+  ordna(() => { if (b.dataset.flytt === "1") r.nextElementSibling.after(r); else if (r.classList.contains("ute")) g.before(r); else r.previousElementSibling.before(r); });
+  (b.hidden ? r.querySelector("button") : b).focus(); sagPlats(r.dataset.n);
+});
+lista.addEventListener("pointerdown", e => {
+  const r = e.target.closest("li[data-n]");
+  if (!r || e.button || e.target.closest("button") || (e.pointerType !== "mouse" && !e.target.closest(".grepp"))) return;  // med fingret drar man i greppet, resten av raden rullar sidan
+  e.preventDefault();
+  const iListan = ev => ev.clientY - lista.getBoundingClientRect().top, tag = iListan(e) - r.offsetTop;
+  lista.setPointerCapture(e.pointerId); r.classList.add("drar");
+  const dra = ev => {
+    const topp = Math.max(-12, Math.min(iListan(ev) - tag, lista.offsetHeight - r.offsetHeight + 12)), mitt = x => x.offsetTop + x.offsetHeight / 2;
+    let fore = r;                // byt plats när kanten man drar mot passerar grannens mitt
+    for (let x = r.previousElementSibling; x && x.id !== "fTom" && topp < mitt(x); x = x.previousElementSibling) fore = x;
+    if (fore === r) { fore = r.nextElementSibling; while (fore && topp + r.offsetHeight > mitt(fore)) fore = fore.nextElementSibling; }
+    if (fore !== r.nextElementSibling) ordna(() => lista.insertBefore(r, fore), r);
+    r.style.transform = `translateY(${topp - r.offsetTop}px)`;
+  };
+  const slapp = () => { lista.removeEventListener("pointermove", dra); r.classList.remove("drar"); r.style.transform = ""; sagPlats(r.dataset.n); };
+  lista.addEventListener("pointermove", dra); lista.addEventListener("lostpointercapture", slapp, { once: true });
+});
 
 /* ---- formulär ---- */
 function photosUI() {
@@ -147,8 +173,7 @@ function openForm(ev) {
   const taken = planned(cur), plan = ev && ev.planner || P.find(n => !taken.has(n)) || P[0];
   $("#fPlan").innerHTML = P.map(n => `<label><input type="radio" name="plan" value="${n}" ${n === plan ? "checked" : ""}>${n}</label>`).join("");
   $("#fDesc").value = ev ? ev.desc || "" : "";
-  $(`#form [name=lagst][value="${ev && ev.lagst ? 1 : 0}"]`).checked = true;
-  $("#fScores").innerHTML = P.map(n => { const v = ev && ev.scores && typeof ev.scores[n] === "number" ? String(ev.scores[n]).replace(".", ",") : ""; return `<label>${gubbe(n)}${n}<input inputmode="decimal" data-p="${n}" value="${esc(v)}" autocomplete="off"></label>`; }).join("");
+  placUI(ev ? ev.order : []);
   const b = $("#fDel"); b.hidden = !ev; b.textContent = "Ta bort"; b.dataset.armed = "";
   $("#form").querySelectorAll("[aria-invalid]").forEach(i => i.removeAttribute("aria-invalid"));
   $("#fErr").textContent = ""; photosUI(); $("#dlgEv").showModal();
@@ -175,14 +200,9 @@ async function save(e) {
   if (busy) return fel("Vänta tills bilderna är klara.");
   if (!$("#fTitle").value.trim()) return fel("Skriv vilken aktivitet det var.", $("#fTitle"));
   if (!$("#fDate").value) return fel("Välj ett datum.", $("#fDate"));
-  const scores = {};
-  for (const i of document.querySelectorAll("#fScores input")) {
-    const t = i.value.trim().replace(",", "."); if (!t) continue;
-    const v = Number(t); if (!isFinite(v)) return fel(`Resultatet för ${i.dataset.p} måste vara en siffra.`, i);
-    scores[i.dataset.p] = v;
-  }
-  if (!Object.keys(scores).length) return fel("Fyll i resultat för minst en person.", $("#fScores input"));
-  const data = { seasonId: editing ? editing.seasonId : cur, title: $("#fTitle").value.trim(), date: $("#fDate").value, planner: $("#fPlan :checked").value, desc: $("#fDesc").value.trim(), scores, lagst: $("#form [name=lagst]:checked").value === "1", photos: fPhotos };
+  const order = placerade();
+  if (!order.length) return fel("Placera minst en person.", $("#fPlac [data-flytt]"));
+  const data = { seasonId: editing ? editing.seasonId : cur, title: $("#fTitle").value.trim(), date: $("#fDate").value, planner: $("#fPlan :checked").value, desc: $("#fDesc").value.trim(), order, photos: fPhotos };
   $("#fSave").disabled = true; $("#fSave").textContent = "Sparar…";
   try { editing ? await LAGER.setEvent(editing.id, data, editing.photos || []) : await LAGER.addEvent(data); $("#dlgEv").close(); }
   catch (err) { fel(err.status === 404 ? "Någon annan har tagit bort tillfället." : "Kunde inte spara. Försök igen."); }
@@ -194,7 +214,6 @@ async function newSeason() {
 }
 function openSeason() {
   const s = season(cur); $("#sName").value = s.name;
-  $("#sRules").innerHTML = Object.entries(RULES).map(([k, [a, b]]) => `<label class="val"><input type="radio" name="rule" value="${k}" ${k === (s.rule || "placering") ? "checked" : ""}><b>${a}</b><span>${b}</span></label>`).join("");
   $("#sDel").hidden = evsOf(cur).length > 0; $("#dlgSas").showModal();
 }
 
@@ -225,8 +244,8 @@ $("#fDel").onclick = async () => {
   try { await LAGER.deleteEvent(editing.id); $("#dlgEv").close(); } catch (err) { $("#fErr").textContent = "Kunde inte ta bort. Försök igen."; }
 };
 $("#sasForm").addEventListener("change", async e => {
-  const d = e.target.name === "rule" ? { rule: e.target.value } : { name: e.target.value.trim() };
-  if (d.rule || d.name) try { await LAGER.updateSeason(cur, d); } catch (err) { besked("Kunde inte spara inställningen."); }
+  const name = e.target.value.trim();
+  if (name) try { await LAGER.updateSeason(cur, { name }); } catch (err) { besked("Kunde inte spara namnet."); }
 });
 $("#sDel").onclick = async () => { $("#dlgSas").close(); try { await LAGER.deleteSeason(cur); } catch (err) { besked("Kunde inte ta bort säsongen."); } };
 $("#vP").onclick = () => steg(-1); $("#vN").onclick = () => steg(1);

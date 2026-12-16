@@ -44,8 +44,9 @@ const LAGER = (() => {
 
   /* ---- rader ---- */
   const avSasong = r => ({ id: r.id, name: r.name, num: r.num, rule: r.rule });
-  const avTillfalle = r => ({ id: r.id, seasonId: r.season_id, title: r.title, date: r.date, planner: r.planner, desc: r.descr, scores: r.scores, lagst: !!r.lagst_vinner, photos: r.photos, createdAt: Date.parse(r.created_at) });
-  const tillRad = (d, photos) => ({ season_id: d.seasonId, title: d.title, date: d.date, planner: d.planner, descr: d.desc, scores: d.scores, lagst_vinner: d.lagst, photos, updated_at: new Date().toISOString() });
+  const ordning = r => Object.entries(r.scores).sort((a, b) => r.lagst_vinner ? a[1] - b[1] : b[1] - a[1]).map(x => x[0]);
+  const avTillfalle = r => ({ id: r.id, seasonId: r.season_id, title: r.title, date: r.date, planner: r.planner, desc: r.descr, order: ordning(r), photos: r.photos, createdAt: Date.parse(r.created_at) });
+  const tillRad = (d, photos) => ({ season_id: d.seasonId, title: d.title, date: d.date, planner: d.planner, descr: d.desc, scores: Object.fromEntries(d.order.map((n, i) => [n, 6 - i])), lagst_vinner: false, photos, updated_at: new Date().toISOString() });
   const ett = async (vag, o) => {  // skrivningar måste träffa exakt en rad
     const rader = await anrop(vag, { ...o, headers: { Prefer: "return=representation" } });
     if (!rader || rader.length !== 1) throw fel(404, "Raden finns inte längre");
