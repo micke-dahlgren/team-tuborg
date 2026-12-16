@@ -10,7 +10,7 @@ const ctx = { URLSearchParams, location: { search: "" }, URL };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "exempeldata.js"), "utf8") + ";LAGER.start((s,e)=>{ut={s,e}})", Object.assign(ctx, { ut: null }));
 const ids = {};
 ctx.ut.s.forEach(s => seasons.push({ id: ids[s.id] = randomUUID(), name: s.name, num: s.num, rule: s.rule, created_at: new Date().toISOString() }));
-ctx.ut.e.forEach(e => events.push({ id: randomUUID(), season_id: ids[e.seasonId], title: e.title, date: e.date, planner: e.planner, descr: e.desc, scores: e.scores, photos: [], created_at: new Date().toISOString() }));
+ctx.ut.e.forEach(e => events.push({ id: randomUUID(), season_id: ids[e.seasonId], title: e.title, date: e.date, planner: e.planner, descr: e.desc, scores: e.scores, lagst_vinner: !!e.lagst, photos: [], created_at: new Date().toISOString() }));
 
 const TYP = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp" };
 http.createServer(async (q, r) => {
@@ -42,5 +42,5 @@ http.createServer(async (q, r) => {
   const f = path.join(DOCS, p === "/" ? "index.html" : path.normalize(p));
   if (!f.startsWith(DOCS) || !fs.existsSync(f)) return ut(404, {});
   r.writeHead(200, { "Content-Type": TYP[path.extname(f)] || "application/octet-stream", "Cache-Control": "no-store" });
-  r.end(p === "/" ? fs.readFileSync(f, "utf8").replace('<script src="data.js">', '<script>window.TT_URL=location.origin</script><script src="data.js">') : fs.readFileSync(f));
+  r.end(p === "/" ? fs.readFileSync(f, "utf8").replace('<script src="data.js', '<script>window.TT_URL=location.origin</script><script src="data.js') : fs.readFileSync(f));
 }).listen(4818, "127.0.0.1", () => console.log("http://localhost:4818"));

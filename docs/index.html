@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amarante&family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="stil.css?v=2">
 </head>
 <body>
 <div class="sida">
@@ -62,7 +62,8 @@
     </fieldset>
     <label class="f">Beskrivning<textarea id="fDesc" maxlength="1000" rows="3"></textarea></label>
     <fieldset>
-      <legend>Poäng <span>Tomt betyder ej med</span></legend>
+      <legend>Resultat <span>Tomt betyder ej med</span></legend>
+      <div class="chips" role="radiogroup" aria-label="Vad som vinner"><label><input type="radio" name="lagst" value="0" checked>Högst vinner</label><label><input type="radio" name="lagst" value="1">Lägst vinner</label></div>
       <div class="poang" id="fScores"></div>
     </fieldset>
     <fieldset>
@@ -100,7 +101,7 @@
   <button type="button" id="vN" aria-label="Nästa">›</button>
 </dialog>
 
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script src="data.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

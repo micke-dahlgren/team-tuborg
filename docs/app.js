@@ -4,7 +4,7 @@ const REQ = P.slice(0, 5);
 const PTS = [10, 7, 5, 3, 2, 1];
 const RULES = {
   placering: ["Placeringspoäng", "10, 7, 5, 3, 2 och 1 poäng efter placering i varje tillfälle. Delad placering delar på poängen."],
-  poang: ["Totalpoäng", "Alla poäng läggs ihop. Den som missar ett tillfälle tappar mycket."],
+  poang: ["Totalpoäng", "Bäst får 10 och sämst 1 i varje tillfälle, övriga däremellan efter resultat. Allt läggs ihop."],
   vinster: ["Flest vinster", "Flest vunna tillfällen. Vid lika avgör placeringspoängen."]
 };
 let seasons = [], events = [], cur = null, editing = null, fPhotos = [], busy = 0;
@@ -12,6 +12,7 @@ let seasons = [], events = [], cur = null, editing = null, fPhotos = [], busy = 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = v => (Math.round(v * 100) / 100).toLocaleString("sv-SE");
+const fmt1 = v => (Math.round(v * 10) / 10).toLocaleString("sv-SE");
 const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const dparts = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); if (!m) return null; const d = new Date(+m[1], m[2] - 1, +m[3]); return { day: d.getDate(), mon: d.toLocaleDateString("sv-SE", { month: "long" }), year: m[1] }; };
@@ -20,15 +21,18 @@ const fil = n => P.includes(n) ? n.toLowerCase() : "";
 const gubbe = n => fil(n) ? `<span class="gubbe" style="--g:url(img/${fil(n)}-mask.webp)" aria-hidden="true"></span>` : "";
 const besked = t => { $("#besked").textContent = t || ""; };
 
-/* ---- uträkningar, oförändrade från prototypen ---- */
+/* ---- uträkningar ---- */
+/* norm: resultatet omräknat till 1–10 så att alla tillfällen väger lika, oavsett skala */
 function rank(ev) {
-  const e = Object.entries(ev.scores || {}).filter(([n, v]) => P.includes(n) && typeof v === "number" && isFinite(v)).sort((a, b) => b[1] - a[1]);
+  const e = Object.entries(ev.scores || {}).filter(([n, v]) => P.includes(n) && typeof v === "number" && isFinite(v)).sort((a, b) => ev.lagst ? a[1] - b[1] : b[1] - a[1]);
+  const bast = e.length && e[0][1], spann = e.length && e[e.length - 1][1] - bast;
+  const norm = v => spann ? Math.round(1000 - 900 * (v - bast) / spann) / 100 : 10;
   const out = {}; let i = 0;
   while (i < e.length) {
     let j = i; while (j + 1 < e.length && e[j + 1][1] === e[i][1]) j++;
     let s = 0; for (let k = i; k <= j; k++) s += PTS[k] || 0;
     const pp = s / (j - i + 1);
-    for (let k = i; k <= j; k++) out[e[k][0]] = { score: e[k][1], place: i + 1, pp };
+    for (let k = i; k <= j; k++) out[e[k][0]] = { score: e[k][1], norm: norm(e[k][1]), place: i + 1, pp };
     i = j + 1;
   }
   return out;
@@ -38,7 +42,8 @@ const evsOf = id => events.filter(e => e.seasonId === id).sort((a, b) => (b.date
 function standings(id) {
   const rule = (season(id) || {}).rule || "placering";
   const st = Object.fromEntries(P.map(n => [n, { n, w: 0, pts: 0, pp: 0, ev: 0 }]));
-  evsOf(id).forEach(ev => { const r = rank(ev); for (const n in r) { const x = st[n]; x.ev++; x.pts += r[n].score; x.pp += r[n].pp; if (r[n].place === 1) x.w++; } });
+  evsOf(id).forEach(ev => { const r = rank(ev); for (const n in r) { const x = st[n]; x.ev++; x.pts += r[n].norm; x.pp += r[n].pp; if (r[n].place === 1) x.w++; } });
+  for (const x of Object.values(st)) { x.pts = Math.round(x.pts * 100) / 100; x.pp = Math.round(x.pp * 1e6) / 1e6; }  // lika ska vara exakt lika
   const key = { placering: "pp", poang: "pts", vinster: "w" }[rule] || "pp", sec = key === "w" ? "pp" : "w";
   return { rule, key, list: Object.values(st).sort((a, b) => b[key] - a[key] || b[sec] - a[sec] || b.pts - a.pts) };
 }
@@ -90,7 +95,7 @@ function laget(s) {
 }
 function tabell() {
   const { rule, key, list } = standings(cur), k = c => c === key ? " avgor" : "";
-  const rader = list.map((x, i) => `<tr class="${i === 0 && x.ev ? "etta" : ""}"><td class="plats">${x.ev ? i + 1 : "–"}</td><td><span class="namn">${gubbe(x.n)}${x.n}</span></td><td class="n x">${x.ev}</td><td class="n${k("w")}">${x.w}</td><td class="n${k("pts")}">${fmt(x.pts)}</td><td class="n${k("pp")}">${fmt(x.pp)}</td></tr>`).join("");
+  const rader = list.map((x, i) => `<tr class="${i === 0 && x.ev ? "etta" : ""}"><td class="plats">${x.ev ? i + 1 : "–"}</td><td><span class="namn">${gubbe(x.n)}${x.n}</span></td><td class="n x">${x.ev}</td><td class="n${k("w")}">${x.w}</td><td class="n${k("pts")}">${fmt1(x.pts)}</td><td class="n${k("pp")}">${fmt1(x.pp)}</td></tr>`).join("");
   return (!list[0].ev ? "" : `<table aria-label="Tabellen"><thead><tr><th><span aria-label="Plats">#</span></th><th>Namn</th><th class="n x">Deltog</th><th class="n${k("w")}">Vinster</th><th class="n${k("pts")}">Poäng</th><th class="n${k("pp")}">Plac.p</th></tr></thead><tbody>${rader}</tbody></table>`) +
   `<div class="under"><span>${RULES[rule][0]} avgör säsongen</span><div><button class="lank" data-act="installningar">Säsongsinställningar</button><button class="lank" data-act="newSeason">Ny säsong</button></div></div>`;
 }
@@ -101,7 +106,7 @@ function tillfalle(ev) {
     <div class="datum">${d ? `${d.day}<small>${esc(d.mon)}<br>${d.year}</small>` : ""}</div>
     <div><h3>${esc(ev.title || "Namnlöst tillfälle")}</h3>${ev.planner ? `<p class="av">Planerat av ${esc(ev.planner)}</p>` : ""}${ev.desc ? `<p class="txt">${esc(ev.desc)}</p>` : ""}
       <button class="lank" data-act="edit" data-e="${esc(ev.id)}" aria-label="Redigera ${esc(ev.title)}">Redigera</button></div>
-    <ol class="res" aria-label="Resultat">${ord.map(n => `<li class="${r[n].place === 1 ? "vann" : ""}"><span>${r[n].place}</span><span>${n}</span><span>${fmt(r[n].score)}</span></li>`).join("")}${out.length ? `<li class="ej">Ej med: ${out.join(", ")}</li>` : ""}</ol>
+    <div class="res"><p class="huvud"><span>${ev.lagst ? "Lägst vinner" : ""}</span><span>Resultat</span><span>Poäng</span></p><ol aria-label="Placering, resultat och poäng">${ord.map(n => `<li class="${r[n].place === 1 ? "vann" : ""}"><span>${r[n].place}</span><span>${n}</span><span class="ra">${fmt(r[n].score)}</span><span>${fmt(r[n].norm)}</span></li>`).join("")}${out.length ? `<li class="ej">Ej med: ${out.join(", ")}</li>` : ""}</ol></div>
     ${ph.length ? `<div class="remsa" tabindex="0" role="group" aria-label="Bilder från ${esc(ev.title)}">${ph.map((p, i) => `<button data-act="bild" data-e="${esc(ev.id)}" data-i="${i}" aria-label="Visa bild ${i + 1} av ${ph.length}"><img loading="lazy" src="${esc(LAGER.bild(p.id))}" alt=""></button>`).join("")}</div>` : ""}
   </article>`;
 }
@@ -142,6 +147,7 @@ function openForm(ev) {
   const taken = planned(cur), plan = ev && ev.planner || P.find(n => !taken.has(n)) || P[0];
   $("#fPlan").innerHTML = P.map(n => `<label><input type="radio" name="plan" value="${n}" ${n === plan ? "checked" : ""}>${n}</label>`).join("");
   $("#fDesc").value = ev ? ev.desc || "" : "";
+  $(`#form [name=lagst][value="${ev && ev.lagst ? 1 : 0}"]`).checked = true;
   $("#fScores").innerHTML = P.map(n => { const v = ev && ev.scores && typeof ev.scores[n] === "number" ? String(ev.scores[n]).replace(".", ",") : ""; return `<label>${gubbe(n)}${n}<input inputmode="decimal" data-p="${n}" value="${esc(v)}" autocomplete="off"></label>`; }).join("");
   const b = $("#fDel"); b.hidden = !ev; b.textContent = "Ta bort"; b.dataset.armed = "";
   $("#form").querySelectorAll("[aria-invalid]").forEach(i => i.removeAttribute("aria-invalid"));
@@ -172,11 +178,11 @@ async function save(e) {
   const scores = {};
   for (const i of document.querySelectorAll("#fScores input")) {
     const t = i.value.trim().replace(",", "."); if (!t) continue;
-    const v = Number(t); if (!isFinite(v)) return fel(`Poängen för ${i.dataset.p} måste vara en siffra.`, i);
+    const v = Number(t); if (!isFinite(v)) return fel(`Resultatet för ${i.dataset.p} måste vara en siffra.`, i);
     scores[i.dataset.p] = v;
   }
-  if (!Object.keys(scores).length) return fel("Fyll i poäng för minst en person.", $("#fScores input"));
-  const data = { seasonId: editing ? editing.seasonId : cur, title: $("#fTitle").value.trim(), date: $("#fDate").value, planner: $("#fPlan :checked").value, desc: $("#fDesc").value.trim(), scores, photos: fPhotos };
+  if (!Object.keys(scores).length) return fel("Fyll i resultat för minst en person.", $("#fScores input"));
+  const data = { seasonId: editing ? editing.seasonId : cur, title: $("#fTitle").value.trim(), date: $("#fDate").value, planner: $("#fPlan :checked").value, desc: $("#fDesc").value.trim(), scores, lagst: $("#form [name=lagst]:checked").value === "1", photos: fPhotos };
   $("#fSave").disabled = true; $("#fSave").textContent = "Sparar…";
   try { editing ? await LAGER.setEvent(editing.id, data, editing.photos || []) : await LAGER.addEvent(data); $("#dlgEv").close(); }
   catch (err) { fel(err.status === 404 ? "Någon annan har tagit bort tillfället." : "Kunde inte spara. Försök igen."); }
